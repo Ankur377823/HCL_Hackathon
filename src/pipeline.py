@@ -54,6 +54,8 @@ def analyze(ticket: dict, save: bool = True, exclude_id: str | None = None) -> d
     recommendation = recommend(text, outcome, similar)
     if outcome in ("answered", "multiple_paths") and not recommendation["paths"]:
         outcome = "needs_human_review"
+    if outcome == "multiple_paths" and len(recommendation["paths"]) == 1:
+        outcome = "answered"  # the cause labels differed in wording only
 
     result = {
         "ticket": {"title": title, "description": description, "filters": filters},

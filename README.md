@@ -85,7 +85,7 @@ flowchart TD
 
 ## Requirements coverage
 
-> The requirement IDs come from the team's architecture diagram and are also used in [docs/evaluation_report.md](docs/evaluation_report.md). **TODO:** add the official problem statement to `docs/` and check this table against its wording.
+> The requirement IDs come from the team's architecture diagram and are also used in [docs/evaluation_report.md](docs/evaluation_report.md).
 
 | ID | Requirement (short) | Where it is implemented |
 |---|---|---|
@@ -110,7 +110,7 @@ flowchart TD
 | `rank_bm25` | Keyword ranking catches exact tokens such as error codes and product names. |
 | NumPy | Cosine similarity over 900 vectors is a single matrix product, so no vector database is needed. |
 | SQLite (`sqlite3`) | Zero setup, one file, transactions; enough for an audit log and feedback. |
-| FastAPI + Uvicorn | Service skeleton (`/health`) for a later API. |
+| FastAPI + Uvicorn | HTTP API: analyze, feedback, audit record, MTTR. |
 | Streamlit + pandas | Analyst screen in pure Python: form, result view, feedback, MTTR page; tested with Streamlit's `AppTest`. |
 | pytest | Tests fake the LLM and embeddings, so they run offline with no key. |
 
@@ -185,9 +185,13 @@ OPENAI_API_KEY=
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/health` | `{"status": "ok", "service": "HCL HACKATHON"}` |
+| GET | `/health` | Service status |
+| POST | `/analyze` | Labels, similar tickets, outcome and recommendation for one ticket |
+| POST | `/feedback` | Saves a verdict: `useful`, `incorrect` or `unresolved` |
+| GET | `/analysis/{id}` | The full audit record of one analysis |
+| GET | `/mttr` | The MTTR report |
 
-> **TODO:** there is no endpoint for `analyze(ticket)` or feedback yet. The analyst flow goes through the Streamlit screen, which calls the Python functions directly.
+Run `uvicorn src.api.main:app --reload` and open http://127.0.0.1:8000/docs to try them. The screen calls the same Python functions directly.
 
 ---
 
@@ -225,7 +229,7 @@ OPENAI_API_KEY=
 
 **MTTR baseline** (`mttr_report()`, 850 resolved tickets): **37.8 h** overall · P1 2.6 h · P2 7.9 h · P3 35.6 h · P4 85.8 h. The data has no separate diagnosis time, so the saving can't be measured on it. In use, the system records created, recommended and decided times per ticket.
 
-> **TODO:** assisted MTTR from real analyst sessions (needs the screen).
+Assisted time is recorded each time an analyst gives feedback on the screen, and the MTTR Report page shows it beside the baseline.
 
 ---
 
@@ -258,7 +262,7 @@ Priority confidence is 0.6 because 3 of the 5 neighbours are P2.
 
 **A known failure** (from the evaluation report): *"Locked out of Payroll"* (true cause: wrong password entered three times) has no duplicate in the index, because its group is restricted. It was still answered from a past ticket about a stuck Payroll session: same application, similar symptom, different root cause.
 
-> **TODO:** three end-to-end examples from `python -m src.pipeline` with a key (a clear duplicate, a look-alike giving `multiple_paths`, a vague ticket), each with the input, labels, similar tickets, recommendation and source evidence, in `docs/examples.md`.
+Four real runs, one for each outcome, with input, labels, similar tickets, recommendation and evidence: [docs/examples.md](docs/examples.md).
 
 ---
 
@@ -303,7 +307,6 @@ Priority confidence is 0.6 because 3 of the 5 neighbours are P2.
 - **Tuned and scored on the same data:** the fusion weight and the gate threshold (7) were chosen on the tickets they are evaluated on. The full test uses 90 tickets, so results can move a few points on another sample.
 - **Synthetic data:** duplicates within a group are closer than real tickets would be, so real accuracy will be lower.
 - **MTTR is an estimate:** manual time ends at *resolution*, assisted time ends at the *analyst's decision*. The report says so in its `note` field.
-- The API has only `/health`; the screen calls the Python functions directly.
 - **Without a key**, `search`, `pipeline` and `eval_retrieval` stop with a raw `KeyError: 'OPENAI_API_KEY'` (only `llm.py` gives a friendly message).
 - The vagueness check is a word list. It caught 10 of 10 vague tickets in the evaluation; unusual vague phrasings may slip through.
 - Prompts mask descriptions but not `title`, `root_cause` or `resolution`. These hold no personal data in this dataset, but masking them needs a citation-aware design (quotes are checked against unmasked text).
@@ -326,7 +329,8 @@ HCL_Hackathon/
 ├── data/
 │   └── tickets_all.csv        # 1,000 synthetic tickets
 ├── docs/
-│   └── evaluation_report.md   # method, results, weaknesses
+│   ├── evaluation_report.md   # method, results, weaknesses
+│   └── examples.md            # four worked examples
 ├── scripts/
 │   ├── eval_retrieval.py      # leave-one-out Recall@k and MRR (no LLM)
 │   └── eval_full.py           # whole assistant on 90 tickets
@@ -342,7 +346,7 @@ HCL_Hackathon/
 │   ├── recommender.py         # cited steps, quotes verified
 │   ├── llm.py                 # ask_json(): JSON reply, one retry
 │   ├── store.py               # SQLite audit, feedback, MTTR report
-│   └── api/main.py            # FastAPI /health
+│   └── api/main.py            # HTTP API: analyze, feedback, audit, MTTR
 ├── ui/
 │   ├── app.py                 # Streamlit screen: live or demo analysis
 │   ├── components/            # form, result view, feedback, MTTR metrics
