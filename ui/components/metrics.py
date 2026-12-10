@@ -1,69 +1,33 @@
-import pandas as pd
+"""Show the MTTR report: manual baseline against assisted time."""
 import streamlit as st
 
 
-def display_overall_metrics(report):
-    st.subheader("Historical Mean Time to Resolution")
-    columns = st.columns(2)
-
-    with columns[0]:
-        value = report.get("historical_mttr")
-        st.metric(
-            label="Historical resolution time",
-            value=f"{value:.2f} hours" if value is not None else "Not available",
-        )
-
-    with columns[1]:
-        assisted = report.get("assisted_mttr")
-        st.metric(
-            label="AI-assisted resolution time",
-            value=f"{assisted:.2f} hours" if assisted is not None else "Not available",
-        )
-
-    if assisted is None:
-        st.caption(
-            "AI-assisted MTTR is not shown because the ticket data does not record "
-            "which incidents were resolved with AI assistance."
-        )
+def hours(value) -> str:
+    """Take a number of hours or None. Returns it as text."""
+    if value is None:
+        return "No data yet"
+    if value < 1:
+        return f"{value * 60:.0f} minutes"
+    return f"{value:.1f} hours"
 
 
-def display_priority_metrics(priority_data):
-    st.subheader("Resolution Time by Priority")
+def display_mttr_report(report: dict) -> None:
+    """Take the report from src.store.mttr_report() and show it."""
+    manual, assisted = report["manual"], report["assisted"]
 
-    if isinstance(priority_data, dict):
-        priority_data = [
-            {"priority": priority, **values}
-            for priority, values in priority_data.items()
-        ]
+    columns = st.columns(3)
+    columns[0].metric("Manual MTTR (history)", hours(manual["overall"]),
+                      help=f"{manual['count']} resolved tickets, created to resolved")
+    columns[1].metric("Assisted time to decision", hours(assisted["overall"]),
+                      help=f"{assisted['count']} analyses with analyst feedback")
+    saved = report["time_saved_percent"]
+    columns[2].metric("Estimated time saved", f"{saved}%" if saved is not None else "No data yet")
 
-    if not priority_data:
-        st.info("No resolved ticket timing data is available.")
-        return
-
-    dataframe = pd.DataFrame(priority_data)
-    if "historical_mttr" in dataframe:
-        dataframe["historical_mttr"] = dataframe["historical_mttr"].map(
-            lambda value: f"{value:.2f} hours" if pd.notna(value) else "N/A"
-        )
-    dataframe = dataframe.rename(
-        columns={
-            "priority": "Priority",
-            "historical_mttr": "Historical MTTR",
-            "ticket_count": "Resolved tickets",
-        }
-    )
-    st.dataframe(dataframe, use_container_width=True, hide_index=True)
-
-
-def display_mttr_report(report):
-    if not isinstance(report, dict):
-        st.error("Invalid MTTR report format.")
-        return
-
-    display_overall_metrics(report)
-    st.divider()
-    display_priority_metrics(report.get("by_priority", {}))
-    st.caption(
-        "MTTR is calculated from created_at to resolved_at for resolved tickets "
-        "in the project CSV."
-    )
+    st.subheader("By priority")
+    st.table([
+        {"Priority": priority,
+         "Manual MTTR": hours(manual["by_priority"][priority]),
+         "Assisted time to decision": hours(assisted["by_priority"][priority])}
+        for priority in manual["by_priority"]
+    ])
+    st.caption(report["note"])

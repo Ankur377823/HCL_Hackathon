@@ -1,34 +1,25 @@
-from datetime import datetime, timezone
-
+"""Feedback buttons: useful, incorrect, unresolved. Saved to the audit database."""
 import streamlit as st
 
+from src.store import save_feedback
 
-def submit_feedback(analysis_id, target, verdict, comment):
-    """Keep feedback in this Streamlit session until persistent storage exists."""
-    feedback_data = {
-        "analysis_id": analysis_id,
-        "target": target,
-        "verdict": verdict,
-        "comment": comment.strip(),
-        "submitted_at": datetime.now(timezone.utc).isoformat(),
-    }
-    st.session_state.setdefault("ui_feedback", []).append(feedback_data)
-    st.success("Feedback saved for this session.")
+VERDICTS = ["useful", "incorrect", "unresolved"]
 
 
-def show_feedback(analysis_id, target, key_prefix):
-    comment = st.text_area(
-        "Add a comment (optional)",
-        placeholder="Enter your feedback...",
-        key=f"{key_prefix}_comment",
-    )
+def show_feedback(analysis_id: int, target: str, key_prefix: str, with_comment: bool = False) -> None:
+    """Show the three buttons for one target: "recommendation" or a ticket ID.
+    A click saves the verdict against the analysis."""
+    comment = ""
+    if with_comment:
+        comment = st.text_input("Comment (optional)", key=f"{key_prefix}_comment")
 
     columns = st.columns(3)
-    for column, verdict in zip(columns, ("Useful", "Incorrect", "Unresolved")):
+    for column, verdict in zip(columns, VERDICTS):
         with column:
-            if st.button(
-                verdict,
-                key=f"{key_prefix}_{verdict.lower()}",
-                use_container_width=True,
-            ):
-                submit_feedback(analysis_id, target, verdict, comment)
+            if st.button(verdict.capitalize(), key=f"{key_prefix}_{verdict}",
+                         use_container_width=True):
+                try:
+                    save_feedback(analysis_id, target, verdict, comment)
+                    st.success(f"Saved: {verdict}.")
+                except ValueError as error:
+                    st.error(f"Feedback was not saved: {error}")

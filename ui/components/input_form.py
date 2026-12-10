@@ -1,182 +1,57 @@
-
-from pathlib import Path
-
-import pandas as pd
+"""The ticket form: title, description and the search filters."""
 import streamlit as st
 
+from src.data import load_tickets, taxonomy
 
-# File paths and constants
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-TICKETS_FILE = PROJECT_ROOT / "data" / "tickets_all.csv"
-
-FILTER_COLUMNS = {
-    "Application": "application",
-    "Category": "category",
-    "Assignment Group": "assignment_group",
-    "Status": "status",
-    "Environment": "environment"
+# Filter label on screen -> (key sent to the search, key in taxonomy())
+FILTERS = {
+    "Application": ("application", "applications"),
+    "Category": ("category", "categories"),
+    "Assignment Group": ("assignment_group", "assignment_groups"),
+    "Status": ("status", "statuses"),
+    "Environment": ("environment", "environments"),
 }
 
 
-# Load historical tickets.
-# Input: CSV file path.
-# Output: DataFrame containing historical tickets.
 @st.cache_data
-def load_tickets():
-    if not TICKETS_FILE.exists():
-        st.error(f"Ticket dataset not found: {TICKETS_FILE}")
-        return pd.DataFrame()
-
-    return pd.read_csv(TICKETS_FILE)
+def filter_options() -> dict:
+    """Returns the allowed values for every filter, read once from the ticket data."""
+    return taxonomy(load_tickets())
 
 
-# Get unique dropdown values from a CSV column.
-# Input: DataFrame and column name.
-# Output: List of unique non-empty values.
-def get_filter_options(data, column):
-    if column not in data.columns:
-        return []
-
-    return sorted(
-        data[column].dropna().astype(str).unique().tolist()
-    )
-
-
-# Create the ticket input form.
-# Input: None.
-# Output: Ticket dictionary when submitted, otherwise None.
-def create_ticket_form():
-
-    data = load_tickets()
-
+def create_ticket_form() -> dict | None:
+    """Show the form.
+    Returns {"title", "description", "filters"} when it is submitted and valid, else None."""
+    options = filter_options()
     st.subheader("Submit IT Ticket")
 
     with st.form("ticket_input_form"):
+        title = st.text_input("Ticket Title", placeholder="Example: VPN connection not working")
+        description = st.text_area("Ticket Description", height=130,
+                                   placeholder="Describe the issue in detail...")
 
-        title = st.text_input(
-            "Ticket Title",
-            placeholder="Example: VPN connection not working"
-        )
+        st.markdown("**Limit the search for similar tickets (optional)**")
+        filters = {}
+        columns = st.columns(3)
+        for position, (label, (key, options_key)) in enumerate(FILTERS.items()):
+            with columns[position % 3]:
+                filters[key] = st.multiselect(label, options[options_key])
+        with columns[2]:
+            date_range = st.date_input("Created between", value=[])
 
-        description = st.text_area(
-            "Ticket Description",
-            placeholder="Describe the issue in detail...",
-            height=130
-        )
+        submitted = st.form_submit_button("Analyze Ticket", type="primary",
+                                          use_container_width=True)
 
-        st.markdown("### Ticket Filters")
+    if not submitted:
+        return None
+    if not title.strip() or not description.strip():
+        st.error("Please enter both a ticket title and a description.")
+        return None
 
-        col1, col2 = st.columns(2)
+    if len(date_range) >= 1:
+        filters["date_from"] = date_range[0].isoformat()
+    if len(date_range) == 2:
+        filters["date_to"] = date_range[1].isoformat()
 
-        selected_filters = {}
-
-        # Application
-        with col1:
-            selected_filters["application"] = st.multiselect(
-                "Application",
-                get_filter_options(data, "application")
-            )
-
-        # Category
-        with col2:
-            selected_filters["category"] = st.multiselect(
-                "Category",
-                get_filter_options(data, "category")
-            )
-
-        col3, col4 = st.columns(2)
-
-        # Assignment Group
-        with col3:
-            selected_filters["assignment_group"] = st.multiselect(
-                "Assignment Group",
-                get_filter_options(data, "assignment_group")
-            )
-
-        # Status
-        with col4:
-            selected_filters["status"] = st.multiselect(
-                "Status",
-                get_filter_options(data, "status")
-            )
-
-        col5, col6 = st.columns(2)
-
-        # Environment
-        with col5:
-            selected_filters["environment"] = st.multiselect(
-                "Environment",
-                get_filter_options(data, "environment")
-            )
-
-        # Date range
-        with col6:
-            st.write("Date Range")
-
-            start_date = st.date_input(
-                "From",
-                value=None,
-                key="start_date"
-            )
-
-            end_date = st.date_input(
-                "To",
-                value=None,
-                key="end_date"
-            )
-
-        submitted = st.form_submit_button(
-            "Analyze Ticket",
-            type="primary",
-            use_container_width=True
-        )
-
-    if submitted:
-
-        if not title.strip():
-            st.error("Please enter a ticket title.")
-            return None
-
-        if not description.strip():
-            st.error("Please enter a ticket description.")
-            return None
-
-        # Add date filters only when selected.
-        if start_date and end_date:
-            if start_date > end_date:
-                st.error("Start date cannot be after end date.")
-                return None
-
-            selected_filters["created_at"] = {
-                "from": start_date.isoformat(),
-                "to": end_date.isoformat()
-            }
-
-        elif start_date:
-            selected_filters["created_at"] = {
-                "from": start_date.isoformat(),
-                "to": None
-            }
-
-        elif end_date:
-            selected_filters["created_at"] = {
-                "from": None,
-                "to": end_date.isoformat()
-            }
-
-        # Remove empty filters.
-        selected_filters = {
-            key: value
-            for key, value in selected_filters.items()
-            if value
-        }
-
-        ticket = {
-            "title": title.strip(),
-            "description": description.strip(),
-            "filters": selected_filters
-        }
-
-        return ticket
-
-    return None
+    filters = {key: value for key, value in filters.items() if value}  # drop empty filters
+    return {"title": title.strip(), "description": description.strip(), "filters": filters}
