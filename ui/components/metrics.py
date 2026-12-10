@@ -1,4 +1,3 @@
-import pandas as pd
 import streamlit as st
 
 
@@ -40,7 +39,7 @@ def display_priority_metrics(report):
          "Assisted": format_hours(assisted.get(priority))}
         for priority in manual
     ]
-    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    st.table(rows)
 
 
 # Show the whole MTTR report.

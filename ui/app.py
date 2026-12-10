@@ -37,19 +37,6 @@ def has_api_key():
     return True
 
 
-# Turn the form's filters into the ones search() understands.
-# Input: Filters from the form; dates come as {"created_at": {"from": ..., "to": ...}}.
-# Output: The same filters, with the date range as date_from and date_to.
-def search_filters(filters):
-    filters = dict(filters or {})
-    date_range = filters.pop("created_at", None) or {}
-    if date_range.get("from"):
-        filters["date_from"] = date_range["from"]
-    if date_range.get("to"):
-        filters["date_to"] = date_range["to"]
-    return filters
-
-
 # Run the real assistant on a ticket and save the audit record.
 # Input: Ticket dictionary from the form.
 # Output: Result dictionary (with analysis_id), or None after showing an error.
@@ -58,7 +45,7 @@ def analyze_live(ticket):
 
     try:
         with st.spinner("Analysing: searching past tickets, reranking, checking evidence..."):
-            return analyze({**ticket, "filters": search_filters(ticket["filters"])})
+            return analyze(ticket)
     except Exception as error:  # show any backend failure on screen instead of a stack trace
         st.error(f"The analysis failed: {error}. Check your OpenAI key and network, or switch to demo mode.")
         return None
