@@ -31,9 +31,19 @@ An IT service-desk assistant. For a new ticket it predicts the labels (category,
 
 ## Demo
 
-> **TODO:** add screenshots or a GIF of the Streamlit screen (ticket form → labels → evidence cards → feedback buttons → MTTR page). The screen (`ui/app.py`) is being built and is not in the repo yet.
+The analyst screen is a Streamlit app:
 
-Until then, the end-to-end pipeline runs from the command line (needs an OpenAI key):
+```powershell
+streamlit run ui/app.py
+```
+
+- **Live analysis** (when `OPENAI_API_KEY` is set): the ticket goes through `analyze()`, the result is saved, and feedback buttons write to the audit record.
+- **Demo mode** (always available, no key needed): shows one of four sample answers (answered, multiple paths, needs clarification, needs human review).
+- **MTTR Report** page (sidebar): manual vs assisted hours from `mttr_report()`.
+
+> **TODO:** add screenshots or a GIF (ticket form → labels → evidence cards → feedback → MTTR page).
+
+The pipeline also runs from the command line (needs an OpenAI key):
 
 ```powershell
 python -m src.pipeline
@@ -83,10 +93,10 @@ flowchart TD
 | FR-02 | Find similar past tickets and rank them | `search()` in [src/search.py](src/search.py), `rerank()` in [src/reranker.py](src/reranker.py) |
 | FR-03, FR-04 | Recommend resolution steps with cited evidence; one path or up to three | `recommend()` and `checked_evidence()` in [src/recommender.py](src/recommender.py) |
 | FR-05 | Refuse to guess: ask a question or escalate when evidence is weak | `gate()` in [src/gate.py](src/gate.py); pipeline downgrade to `needs_human_review` in [src/pipeline.py](src/pipeline.py) |
-| FR-06 | Analyst feedback on each match and on the recommendation | `save_feedback()` in [src/store.py](src/store.py) · **TODO:** buttons on the screen |
+| FR-06 | Analyst feedback on each match and on the recommendation | `save_feedback()` in [src/store.py](src/store.py); buttons in [ui/components/feedback.py](ui/components/feedback.py) |
 | FR-07 | Filters (application, category, subcategory, status, assignment group, environment, date range) | `passes_filters()` in [src/search.py](src/search.py) |
 | FR-08 | Audit record of input, labels, evidence, recommendation, decision | `save_analysis()` and `get_analysis()` in [src/store.py](src/store.py) |
-| FR-09 | MTTR: manual vs assisted | `mttr_report()` in [src/store.py](src/store.py) · **TODO:** MTTR page on the screen |
+| FR-09 | MTTR: manual vs assisted | `mttr_report()` in [src/store.py](src/store.py); page [ui/pages/2_MTTR_Report.py](ui/pages/2_MTTR_Report.py) |
 
 ---
 
@@ -101,7 +111,7 @@ flowchart TD
 | NumPy | Cosine similarity over 900 vectors is a single matrix product, so no vector database is needed. |
 | SQLite (`sqlite3`) | Zero setup, one file, transactions; enough for an audit log and feedback. |
 | FastAPI + Uvicorn | Service skeleton (`/health`) for a later API. |
-| Streamlit | Planned analyst screen (not in the repo yet). |
+| Streamlit + pandas | Analyst screen in pure Python: form, result view, feedback, MTTR page; tested with Streamlit's `AppTest`. |
 | pytest | Tests fake the LLM and embeddings, so they run offline with no key. |
 
 ---
@@ -149,11 +159,12 @@ OPENAI_API_KEY=
 
 | Command | What you see |
 |---|---|
-| `python -m pytest -q` | 56 tests pass; LLM and embeddings are faked |
+| `python -m pytest -q` | 62 tests pass; LLM, embeddings and the screen run offline |
 | `python -m src.gate` | The four gate outcomes on five hand-made cases |
 | `python -m src.masking` | A ticket before and after masking |
 | `python -m src.classifier` | Labels for a VPN ticket. With no key it falls back to the neighbours' vote and logs a warning |
 | `python -m src.store` | Saves a sample analysis, reads it back, prints the MTTR report |
+| `streamlit run ui/app.py` | The analyst screen in demo mode, plus the MTTR page |
 | `uvicorn src.api.main:app --reload` | API on http://127.0.0.1:8000, docs at `/docs` |
 
 ### Needs a key
@@ -176,7 +187,7 @@ OPENAI_API_KEY=
 |---|---|---|
 | GET | `/health` | `{"status": "ok", "service": "HCL HACKATHON"}` |
 
-> **TODO:** there is no endpoint for `analyze(ticket)` or feedback yet. The analyst flow currently goes through Python calls (and the planned Streamlit screen).
+> **TODO:** there is no endpoint for `analyze(ticket)` or feedback yet. The analyst flow goes through the Streamlit screen, which calls the Python functions directly.
 
 ---
 
@@ -292,7 +303,7 @@ Priority confidence is 0.6 because 3 of the 5 neighbours are P2.
 - **Tuned and scored on the same data:** the fusion weight and the gate threshold (7) were chosen on the tickets they are evaluated on. The full test uses 90 tickets, so results can move a few points on another sample.
 - **Synthetic data:** duplicates within a group are closer than real tickets would be, so real accuracy will be lower.
 - **MTTR is an estimate:** manual time ends at *resolution*, assisted time ends at the *analyst's decision*. The report says so in its `note` field.
-- **No screen yet**, and the API has only `/health`.
+- The API has only `/health`; the screen calls the Python functions directly.
 - **Without a key**, `search`, `pipeline` and `eval_retrieval` stop with a raw `KeyError: 'OPENAI_API_KEY'` (only `llm.py` gives a friendly message).
 - The vagueness check is a word list. It caught 10 of 10 vague tickets in the evaluation; unusual vague phrasings may slip through.
 - Prompts mask descriptions but not `title`, `root_cause` or `resolution`. These hold no personal data in this dataset, but masking them needs a citation-aware design (quotes are checked against unmasked text).
@@ -301,7 +312,6 @@ Priority confidence is 0.6 because 3 of the 5 neighbours are P2.
 
 ## Future work
 
-- Streamlit screen: form, evidence cards, feedback buttons, MTTR page.
 - `POST /analyze` and `POST /feedback` endpoints.
 - Reduce look-alike answers: a stricter threshold, or lower the score of tickets that analysts marked incorrect before.
 - Better priority prediction (82%): priority depends on business impact that the text often doesn't state.
@@ -333,7 +343,12 @@ HCL_Hackathon/
 │   ├── llm.py                 # ask_json(): JSON reply, one retry
 │   ├── store.py               # SQLite audit, feedback, MTTR report
 │   └── api/main.py            # FastAPI /health
-├── tests/                     # 56 offline tests (LLM and embeddings faked)
+├── ui/
+│   ├── app.py                 # Streamlit screen: live or demo analysis
+│   ├── components/            # form, result view, feedback, MTTR metrics
+│   ├── pages/2_MTTR_Report.py # MTTR page
+│   └── samples/               # sample answers for demo mode
+├── tests/                     # 62 offline tests (LLM and embeddings faked)
 ├── .env.example               # OPENAI_API_KEY=
 └── requirements.txt
 ```
@@ -350,6 +365,6 @@ Each `src/` file runs by itself with `python -m src.<name>`.
 |---|---|---|---|
 | 1 | Ankur Kumar Singh | B230820CE | Data loader, embeddings, hybrid search, reranker, evidence gate, recommender, pipeline, evaluation and report |
 | 2 | Shubham Kumar | B231248ME | **TODO** |
-| 3 | Nitin Kumar | B231143CE | LLM helper, masking, classifier, SQLite storage and MTTR report, vector-cache fingerprint, privacy tests, README |
+| 3 | Nitin Kumar | B231143CE | LLM helper, masking, classifier, SQLite storage and MTTR report, vector-cache fingerprint, privacy tests, README, connecting the screen to the backend |
 | 4 | Harsh Raj | B230336CE | **TODO** |
-| 5 | Deepak Yadav | B230655CE | **TODO** |
+| 5 | Deepak Yadav | B230655CE | Streamlit screen: ticket form, result view, feedback buttons, MTTR page, sample answers |
