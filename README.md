@@ -31,7 +31,11 @@ An IT service-desk assistant. For a new ticket it predicts the labels (category,
 
 ## Demo
 
-The analyst screen is a Streamlit app:
+**Live app:** https://it-ticket-assistant-orwh.onrender.com/
+
+It asks for a password, which the team shares with reviewers. It runs on a free server that sleeps when idle, so the first load can take about a minute, and the first ticket after a restart takes about a minute more.
+
+To run the analyst screen locally (a Streamlit app):
 
 ```powershell
 streamlit run ui/app.py
