@@ -42,9 +42,7 @@ HCL_hackthon/
 ├── data/
 │   └── tickets_all.csv       # 1,000 historical tickets (synthetic)
 ├── docs/
-│   ├── project_explained.md  # every file and the whole flow, explained
-│   ├── evaluation_report.md  # measured results
-│   └── teammate_*_plan.md    # work plans for the team
+│   └── evaluation_report.md  # measured results
 ├── src/
 │   ├── data.py               # load tickets, drop restricted ones, allowed labels
 │   ├── embeddings.py         # OpenAI embeddings, with a local cache
