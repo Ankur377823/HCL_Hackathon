@@ -31,7 +31,7 @@ An IT service-desk assistant. For a new ticket it predicts the labels (category,
 
 ## Demo
 
-> **TODO:** add screenshots or a GIF of the Streamlit screen (ticket form → labels → evidence cards → feedback buttons → MTTR page). The screen (`ui/app.py`) is planned in [docs/teammate_3_plan.md](docs/teammate_3_plan.md) but is not in the repo yet.
+> **TODO:** add screenshots or a GIF of the Streamlit screen (ticket form → labels → evidence cards → feedback buttons → MTTR page). The screen (`ui/app.py`) is being built and is not in the repo yet.
 
 Until then, the end-to-end pipeline runs from the command line (needs an OpenAI key):
 
@@ -69,13 +69,13 @@ flowchart TD
     DB --> MTTR["mttr_report()<br/>manual vs assisted hours"]
 ```
 
-`analyze(ticket)` in [src/pipeline.py](src/pipeline.py) runs the steps in this order and returns one result dict, whose shape is agreed in [docs/teammate_2_plan.md](docs/teammate_2_plan.md). LLM calls go through one helper, `ask_json()` in [src/llm.py](src/llm.py).
+`analyze(ticket)` in [src/pipeline.py](src/pipeline.py) runs the steps in this order and returns one result dict: `ticket`, `classification`, `similar`, `outcome`, `recommendation`, `timestamps` (and `analysis_id` when saved). LLM calls go through one helper, `ask_json()` in [src/llm.py](src/llm.py).
 
 ---
 
 ## Requirements coverage
 
-> The requirement IDs below come from the team's architecture diagram. **TODO:** add the official problem statement to `docs/` and check this table against its wording.
+> The requirement IDs come from the team's architecture diagram and are also used in [docs/evaluation_report.md](docs/evaluation_report.md). **TODO:** add the official problem statement to `docs/` and check this table against its wording.
 
 | ID | Requirement (short) | Where it is implemented |
 |---|---|---|
@@ -117,9 +117,9 @@ flowchart TD
 | Priority | P1 100 · P2 250 · P3 400 · P4 250 |
 | Assignment groups | 6 (Desktop Support, Network Ops, Application Support, Identity and Access, Platform Engineering, Service Desk) |
 | Status | 850 Resolved · 150 Open (no root cause or resolution yet) |
-| Restricted | 100 tickets, kept out of search, prompts and the screen |
+| Restricted | 100 tickets (20 whole issue groups), kept out of search, prompts and the screen |
 | Searchable | 900 (of which 138 are Open; only Resolved tickets can be cited) |
-| `issue_group` | 200 groups of true duplicates. **Used only to score the evaluation**; search never sees it. |
+| `issue_group` | 200 groups of 5 true duplicates (same problem, root cause and resolution). **Used only to score the evaluation**; search never sees it. |
 | Personal data | 43 descriptions contain an email, phone number or employee ID (used to test masking) |
 
 ---
@@ -165,7 +165,8 @@ OPENAI_API_KEY=
 | `python -m src.reranker` | Reranked candidates with scores and cause labels |
 | `python -m src.recommender` | Outcome plus a cited recommendation for one query |
 | `python -m src.pipeline` | The full pipeline on three sample tickets |
-| `python -m scripts.eval_retrieval` | Leave-one-out retrieval evaluation (BM25, vector, hybrid) |
+| `python -m scripts.eval_retrieval` | Leave-one-out retrieval evaluation (BM25, vector, hybrid), no LLM calls |
+| `python -m scripts.eval_full` | The whole assistant on 90 tickets (about 5 minutes) |
 
 ---
 
@@ -181,40 +182,39 @@ OPENAI_API_KEY=
 
 ## Evaluation
 
-**Method.** Leave-one-out: each searchable ticket is used as a new ticket, with itself removed from the index. A result counts as correct if it has the same `issue_group`, a field kept hidden from the system. Script: [scripts/eval_retrieval.py](scripts/eval_retrieval.py).
+**Method.** Leave-one-out: a ticket is removed from the index and sent in as if it were new. The assistant is right when it finds tickets from the same `issue_group`, the answer key that the system never sees. Full details and per-outcome tables: **[docs/evaluation_report.md](docs/evaluation_report.md)**.
 
-The numbers below were measured by the team and reported in the linked pull requests. They need an API key to reproduce and were not re-run for this README.
+| Test | Tickets | Uses the LLM | Command |
+|---|---|---|---|
+| Retrieval | all 900 searchable | no | `python -m scripts.eval_retrieval` |
+| Full assistant | 90: 60 known, 20 with no evidence in the index, 10 vague | yes | `python -m scripts.eval_full` |
 
-**Retrieval** (900 tickets; [PR #4](https://github.com/Ankur377823/HCL_Hackathon/pull/4))
+**Results** (from the evaluation report; they need an API key to reproduce and were not re-run for this README)
+
+| Question | Result |
+|---|---|
+| Is a true duplicate in the top 5 search results? | 96.2% of 900 tickets (Recall@20 99.7%, MRR 0.871) |
+| Is the top result a true duplicate after reranking? | 58 / 60 (97%), up from 80% with search alone |
+| Are the labels right? | Category 98% · subcategory 95% · assignment group 92% · priority 82% |
+| When it recommends a fix, does it cite a true duplicate? | 56 / 57 (98%) |
+| Does every recommendation carry verified evidence? | Yes. Quotes that are not word for word in the cited ticket are dropped |
+| Does it ask when the ticket is vague? | 10 / 10 |
+| Does it hand off when the index holds no evidence? | **11 / 20**, the main weakness (see limitations) |
+| Speed | about 11 s per ticket on average, 23 s at the slowest |
+
+**Retrieval by method** (900 tickets)
 
 | Method | Recall@1 | Recall@5 | Recall@20 | MRR |
 |---|---|---|---|---|
-| BM25 | 62.6% | 86.7% | 96.9% | 0.729 |
-| Vector | 83.3% | 97.7% | 99.7% | 0.894 |
-| Hybrid, equal weight | 76.8% | 95.2% | 99.1% | 0.846 |
-| **Hybrid, embeddings 2:1 (used)** | 80.6% | 96.1% | 99.7% | 0.871 |
+| BM25 keywords | 62.2% | 86.4% | 96.9% | 0.727 |
+| Embeddings | 83.7% | 97.9% | 99.8% | 0.896 |
+| **Hybrid, embeddings 2:1 (used)** | 80.2% | 96.2% | 99.7% | 0.871 |
 
-**Rerank and gate** (30 tickets; [PR #7](https://github.com/Ankur377823/HCL_Hackathon/pull/7))
+**Privacy:** `tests/test_privacy.py` records every text sent to OpenAI by search, rerank and recommend, and fails if an email, phone number or employee ID gets through. I checked that it fails when masking is removed.
 
-| Measure | Result |
-|---|---|
-| Top result is a true duplicate, search alone | 22 / 30 |
-| Top result is a true duplicate, after rerank | 29 / 30 |
-| Gate at threshold 7 | 28 answered correctly, 0 answered wrongly, 2 refused |
+**MTTR baseline** (`mttr_report()`, 850 resolved tickets): **37.8 h** overall · P1 2.6 h · P2 7.9 h · P3 35.6 h · P4 85.8 h. The data has no separate diagnosis time, so the saving can't be measured on it. In use, the system records created, recommended and decided times per ticket.
 
-**Recommender** ([PR #8](https://github.com/Ankur377823/HCL_Hackathon/pull/8))
-
-| Check | Result |
-|---|---|
-| 20 known tickets, leave-one-out | 20 recommendations, all citing a true duplicate |
-| Citation check, 3 hand-made items (1 valid) | keeps exactly 1 |
-| 15 tickets whose duplicates are restricted | 10 declined, **5 still recommended from look-alikes** (see limitations) |
-
-**Privacy** ([PR #9](https://github.com/Ankur377823/HCL_Hackathon/pull/9)): every text sent to OpenAI by search, classify, rerank and recommend was recorded for 5 tickets containing personal data, and 0 of 20 texts held any. This is enforced by `tests/test_privacy.py`, which fails if masking is removed.
-
-**MTTR baseline** (computed by `mttr_report()` from the CSV, 850 resolved tickets): **37.8 h** overall · P1 2.6 h · P2 7.9 h · P3 35.6 h · P4 85.8 h.
-
-> **TODO:** an end-to-end evaluation report (classification accuracy per label, outcome accuracy on `data/vague_tickets.csv` (planned), assisted MTTR from real sessions).
+> **TODO:** assisted MTTR from real analyst sessions (needs the screen).
 
 ---
 
@@ -245,7 +245,9 @@ Only open tickets match  -> needs_human_review
 ```
 Priority confidence is 0.6 because 3 of the 5 neighbours are P2.
 
-> **TODO:** three end-to-end examples from `python -m src.pipeline` with a key (a clear duplicate, a look-alike giving `multiple_paths`, a vague ticket), each with the input, labels, similar tickets, recommendation and source evidence. Planned for `docs/examples.md`.
+**A known failure** (from the evaluation report): *"Locked out of Payroll"* (true cause: wrong password entered three times) has no duplicate in the index, because its group is restricted. It was still answered from a past ticket about a stuck Payroll session: same application, similar symptom, different root cause.
+
+> **TODO:** three end-to-end examples from `python -m src.pipeline` with a key (a clear duplicate, a look-alike giving `multiple_paths`, a vague ticket), each with the input, labels, similar tickets, recommendation and source evidence, in `docs/examples.md`.
 
 ---
 
@@ -253,7 +255,7 @@ Priority confidence is 0.6 because 3 of the 5 neighbours are P2.
 
 | Decision | Instead of | Because |
 |---|---|---|
-| Hybrid search, embeddings weighted 2:1 | Vector-only | Vector-only scored slightly higher on Recall@5 (97.7% vs 96.1%), but keywords keep exact tokens like error codes and product names. 2:1 beat equal weight on every metric. **TODO:** confirm on error-code-heavy queries. |
+| Hybrid search, embeddings weighted 2:1 | Embeddings only | Embeddings alone score slightly higher on Recall@5 (97.9% vs 96.2%), but keywords catch exact error codes and product names, and at 20 results (what the reranker reads) the two are equal. The 2:1 weight was tuned on the same data, so it should be re-checked on real tickets. |
 | Rules-based evidence gate | LLM deciding whether to answer | Every refusal can be explained ("no match scored 7+"). The threshold of 7 was chosen from measured scores. |
 | Confidence = share of the 5 neighbours that agree | Asking the LLM how sure it is | Self-reported LLM confidence is not calibrated; neighbour agreement is evidence you can check. |
 | Invented labels replaced by the neighbours' most common label | Trusting the LLM's labels | The LLM can hallucinate labels; the subcategory must also belong to the chosen category. |
@@ -286,21 +288,23 @@ Priority confidence is 0.6 because 3 of the 5 neighbours are P2.
 - Every recommendation is reviewed by a human analyst before anything is done.
 
 **Limitations**
-- **Look-alikes:** when a ticket's true duplicates are restricted (so not searchable), a close look-alike can still pass the gate. 5 of 15 such tickets were answered (PRs #7, #8).
+- **Look-alikes:** when the index holds no true duplicate, a past ticket with the same application and a similar symptom can still pass the gate. 9 of 20 such tickets got a recommendation with the wrong root cause. The analyst sees the cited quote and can mark it incorrect.
+- **Tuned and scored on the same data:** the fusion weight and the gate threshold (7) were chosen on the tickets they are evaluated on. The full test uses 90 tickets, so results can move a few points on another sample.
+- **Synthetic data:** duplicates within a group are closer than real tickets would be, so real accuracy will be lower.
 - **MTTR is an estimate:** manual time ends at *resolution*, assisted time ends at the *analyst's decision*. The report says so in its `note` field.
 - **No screen yet**, and the API has only `/health`.
 - **Without a key**, `search`, `pipeline` and `eval_retrieval` stop with a raw `KeyError: 'OPENAI_API_KEY'` (only `llm.py` gives a friendly message).
-- The vagueness check is a word list (9 of 10 vague test phrases caught, 0 of 1,000 real tickets flagged; PR #4).
+- The vagueness check is a word list. It caught 10 of 10 vague tickets in the evaluation; unusual vague phrasings may slip through.
 - Prompts mask descriptions but not `title`, `root_cause` or `resolution`. These hold no personal data in this dataset, but masking them needs a citation-aware design (quotes are checked against unmasked text).
 
 ---
 
 ## Future work
 
-- Streamlit screen: form, evidence cards, feedback buttons, MTTR page ([plan](docs/teammate_3_plan.md)).
+- Streamlit screen: form, evidence cards, feedback buttons, MTTR page.
 - `POST /analyze` and `POST /feedback` endpoints.
-- End-to-end evaluation: label accuracy, outcome accuracy on vague tickets, the restricted look-alike case.
-- Stricter gate for look-alikes, e.g. require cause agreement across 2+ strong matches.
+- Reduce look-alike answers: a stricter threshold, or lower the score of tickets that analysts marked incorrect before.
+- Better priority prediction (82%): priority depends on business impact that the text often doesn't state.
 - A local embedding model option, so no ticket text leaves the network.
 
 ---
@@ -312,10 +316,10 @@ HCL_Hackathon/
 ├── data/
 │   └── tickets_all.csv        # 1,000 synthetic tickets
 ├── docs/
-│   ├── teammate_2_plan.md     # plan: LLM helper, masking, classifier, storage
-│   └── teammate_3_plan.md     # plan: screen, test tickets, documents
+│   └── evaluation_report.md   # method, results, weaknesses
 ├── scripts/
-│   └── eval_retrieval.py      # leave-one-out Recall@k and MRR
+│   ├── eval_retrieval.py      # leave-one-out Recall@k and MRR (no LLM)
+│   └── eval_full.py           # whole assistant on 90 tickets
 ├── src/
 │   ├── pipeline.py            # analyze(ticket): runs every step in order
 │   ├── masking.py             # hide emails, phones, employee IDs
@@ -342,6 +346,6 @@ Each `src/` file runs by itself with `python -m src.<name>`.
 
 | Member | Built |
 |---|---|
-| Ankur Kumar Singh | Data loader, embeddings, hybrid search, retrieval evaluation, reranker, evidence gate, recommender, pipeline |
+| Ankur Kumar Singh | Data loader, embeddings, hybrid search, reranker, evidence gate, recommender, pipeline, evaluation and report |
 | Nitin Kumar | LLM helper, masking, classifier, SQLite storage and MTTR report, vector-cache fingerprint, privacy tests |
-| **TODO** | Streamlit screen, vague test tickets, worked examples ([plan](docs/teammate_3_plan.md)) |
+| **TODO** | Streamlit screen, worked examples |
