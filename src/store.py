@@ -83,7 +83,8 @@ def cited_evidence(recommendation: dict) -> dict:
     cited = {}
     for path in recommendation.get("paths") or []:
         for item in path.get("evidence") or []:
-            cited.setdefault(item.get("ticket_id"), item)
+            if item.get("ticket_id"):
+                cited.setdefault(item["ticket_id"], item)
     return cited
 
 
@@ -91,7 +92,7 @@ def evidence_rows(analysis_id: int, result: dict) -> list[tuple]:
     """Takes the new analysis id and the result.
     Returns one evidence row per candidate ticket, plus any cited ticket that was not a candidate."""
     cited = cited_evidence(result.get("recommendation") or {})
-    candidates = {item["ticket_id"]: item for item in result.get("similar") or []}
+    candidates = {item["ticket_id"]: item for item in result.get("similar") or [] if item.get("ticket_id")}
     rows = []
     for ticket_id in list(candidates) + [t for t in cited if t not in candidates]:
         item, citation = candidates.get(ticket_id, {}), cited.get(ticket_id, {})
@@ -192,11 +193,18 @@ def get_analysis(analysis_id: int) -> dict:
     }
 
 
+def parse_time(text: str) -> datetime:
+    """Takes a timestamp as text, with or without a timezone (e.g. '2026-12-10T10:00:00Z').
+    Returns it as a local time without timezone, so times from different sources can be subtracted."""
+    moment = datetime.fromisoformat(text)
+    return moment.astimezone().replace(tzinfo=None) if moment.tzinfo else moment
+
+
 def hours_between(start: str, end: str) -> float | None:
     """Takes two timestamps as text, e.g. '2026-09-25 17:08' or '2026-12-10T10:00:00'.
     Returns the hours from start to end, or None if either is missing, unreadable or end is before start."""
     try:
-        hours = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / 3600
+        hours = (parse_time(end) - parse_time(start)).total_seconds() / 3600
     except (TypeError, ValueError):
         return None
     return hours if hours >= 0 else None
@@ -208,6 +216,8 @@ def summarize(hours_by_priority: dict) -> dict:
     every = [hours for values in hours_by_priority.values() for hours in values]
 
     def mean(values: list) -> float | None:
+        """Takes a list of hours.
+        Returns their mean rounded to 2 places, or None for an empty list."""
         return round(sum(values) / len(values), 2) if values else None
 
     return {

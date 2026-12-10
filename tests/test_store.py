@@ -99,6 +99,20 @@ def test_hours_between():
     assert store.hours_between("2026-12-10 10:00", "2026-12-09 10:00") is None
 
 
+def test_hours_between_mixes_utc_and_local_times():
+    local_start = store.parse_time("2026-12-10T10:00:00+00:00")  # the same moment, in local time
+    one_hour_later_local = (local_start.replace(microsecond=0)).isoformat()
+    assert store.hours_between("2026-12-10T09:00:00Z", one_hour_later_local) == 1.0
+
+
+def test_evidence_without_ticket_id_is_skipped():
+    result = copy.deepcopy(SAMPLE_RESULT)
+    result["similar"].append({"title": "no id"})
+    result["recommendation"]["paths"][0]["evidence"].append({"quote": "no id either"})
+    evidence = store.get_analysis(store.save_analysis(result))["evidence"]
+    assert [row["ticket_id"] for row in evidence] == ["INC00216", "INC00211"]
+
+
 def test_manual_baseline_matches_the_csv():
     manual = store.mttr_report()["manual"]
     assert manual["count"] == 850
