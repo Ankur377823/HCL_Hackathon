@@ -149,17 +149,20 @@ Copy-Item .env.example .env
 
 On macOS/Linux use `python3 -m venv .venv`, `source .venv/bin/activate` and `cp .env.example .env`.
 
-Then open `.env` and set the one variable it holds (never commit this file; it is git-ignored):
+Then open `.env` and set your key (never commit this file; it is git-ignored):
 
 ```dotenv
 OPENAI_API_KEY=
+APP_PASSWORD=
 ```
+
+`APP_PASSWORD` is optional. When it is set, the screen asks for that password before anything runs, so a public link cannot spend the OpenAI key. Leave it empty for no login.
 
 ### Runs without a key (about 2 minutes)
 
 | Command | What you see |
 |---|---|
-| `python -m pytest -q` | 106 tests pass; LLM, embeddings and the screen run offline |
+| `python -m pytest -q` | 108 tests pass; LLM, embeddings and the screen run offline |
 | `python -m src.gate` | The four gate outcomes on five hand-made cases |
 | `python -m src.masking` | A ticket before and after masking |
 | `python -m src.classifier` | Labels for a VPN ticket. With no key it falls back to the neighbours' vote and logs a warning |
@@ -349,11 +352,11 @@ HCL_Hackathon/
 │   └── api/main.py            # HTTP API: analyze, feedback, audit, MTTR
 ├── ui/
 │   ├── app.py                 # Streamlit screen: live or demo analysis
-│   ├── components/            # form, result view, feedback, MTTR metrics
+│   ├── components/            # form, result view, feedback, MTTR metrics, login
 │   ├── pages/2_MTTR_Report.py # MTTR page
 │   └── samples/               # sample answers for demo mode
-├── tests/                     # 106 offline tests (LLM and embeddings faked)
-├── .env.example               # OPENAI_API_KEY=
+├── tests/                     # 108 offline tests (LLM and embeddings faked)
+├── .env.example               # OPENAI_API_KEY=, APP_PASSWORD=
 └── requirements.txt
 ```
 

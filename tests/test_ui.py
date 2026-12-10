@@ -23,6 +23,7 @@ TIMEOUT = 60
 def fresh_database(tmp_path, monkeypatch):
     """Points the store at an empty database file for every test."""
     monkeypatch.setattr(store, "DB_FILE", tmp_path / "ui_test.db")
+    monkeypatch.setenv("APP_PASSWORD", "")  # no login unless a test asks for one
 
 
 def submit(app: AppTest, title: str, description: str) -> AppTest:
@@ -116,3 +117,31 @@ def test_mttr_page_shows_assisted_time_after_a_decision():
         connection.execute("UPDATE ticket_timing SET decided_at = '2026-12-10T12:00:00' WHERE analysis_id = ?", (analysis_id,))
     app = AppTest.from_file(MTTR_PAGE, default_timeout=TIMEOUT).run()
     assert {m.label: m.value for m in app.metric}["Assisted"] == "2.00 hours"
+
+
+def sign_in(app: AppTest, password: str) -> AppTest:
+    """Takes a running app showing the login form; types the password and presses Sign in.
+    Returns the app after the rerun."""
+    app.text_input[0].input(password)
+    next(b for b in app.button if b.label == "Sign in").click()
+    return app.run()
+
+
+def test_password_hides_the_form_until_it_is_right(monkeypatch):
+    monkeypatch.setenv("APP_PASSWORD", "open-sesame")
+    app = AppTest.from_file(APP, default_timeout=TIMEOUT).run()
+    assert not any(b.label == "Analyze Ticket" for b in app.button)
+
+    app = sign_in(app, "wrong")
+    assert any("Wrong password" in e.value for e in app.error)
+    assert not any(b.label == "Analyze Ticket" for b in app.button)
+
+    app = sign_in(app, "open-sesame")
+    assert any(b.label == "Analyze Ticket" for b in app.button)
+
+
+def test_password_also_protects_the_mttr_page(monkeypatch):
+    monkeypatch.setenv("APP_PASSWORD", "open-sesame")
+    app = AppTest.from_file(MTTR_PAGE, default_timeout=TIMEOUT).run()
+    assert not app.metric
+    assert [i.label for i in app.text_input] == ["Password"]

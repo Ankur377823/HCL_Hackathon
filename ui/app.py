@@ -11,6 +11,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(UI_DIRECTORY))
 
 from components.input_form import create_ticket_form
+from components.login import require_password
 from components.result_view import display_result
 from src.llm import get_api_key
 
@@ -74,6 +75,8 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+require_password()
 
 key_found = has_api_key()
 

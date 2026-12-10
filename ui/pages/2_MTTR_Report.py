@@ -10,11 +10,13 @@ UI_DIRECTORY = PROJECT_ROOT / "ui"
 sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(UI_DIRECTORY))
 
+from components.login import require_password
 from components.metrics import display_mttr_report
 from src.store import mttr_report
 
 
 st.set_page_config(page_title="MTTR Report", page_icon="📊", layout="wide")
+require_password()
 st.title("MTTR Performance Dashboard")
 st.write("Manual resolution times from the ticket history, compared with time to a decision when the assistant is used.")
 st.divider()
