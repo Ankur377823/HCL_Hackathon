@@ -41,7 +41,10 @@ Project repository for the HCL Hackathon.
 HCL_hackthon/
 ├── data/
 │   └── tickets_all.csv       # 1,000 historical tickets (synthetic)
-├── docs/                     # work plans for the team
+├── docs/
+│   ├── project_explained.md  # every file and the whole flow, explained
+│   ├── evaluation_report.md  # measured results
+│   └── teammate_*_plan.md    # work plans for the team
 ├── src/
 │   ├── data.py               # load tickets, drop restricted ones, allowed labels
 │   ├── embeddings.py         # OpenAI embeddings, with a local cache
@@ -58,7 +61,8 @@ HCL_hackthon/
 ├── ui/
 │   └── app.py                # Streamlit screen
 ├── scripts/
-│   └── eval_retrieval.py     # Recall@5 and MRR for the search
+│   ├── eval_retrieval.py     # Recall@5 and MRR for the search
+│   └── eval_full.py          # whole assistant on 90 tickets
 ├── tests/                    # pytest tests
 ├── .env.example              # copy to .env and add your OpenAI key
 ├── requirements.txt
