@@ -67,7 +67,7 @@ HCL_hackthon/
 Each file in `src/` can be run by itself to see it work, for example
 `python -m src.search`.
 
-Still being built: `recommender.py`, `pipeline.py` and `ui/app.py`.
+Still being built: `pipeline.py` and `ui/app.py`.
 
 ## Team
 
