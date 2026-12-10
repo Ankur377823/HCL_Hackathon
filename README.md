@@ -4,7 +4,7 @@
 
 An IT service-desk assistant. For a new ticket it predicts the labels (category, subcategory, priority, assignment group), finds similar past tickets, and suggests a fix, but only when resolved past tickets prove it. Every suggestion cites the ticket it came from with a word-for-word quote. When the evidence is weak or the ticket is vague, it asks a question or hands the ticket to a human instead of guessing. The analyst always decides.
 
-> Built for the HCL AI Hackathon. The ticket data is **synthetic**.
+> Built by **Team 01 · Zero Hallucination** (AI Engineer track) for the HCL AI Hackathon. The ticket data is **synthetic**.
 
 ---
 
@@ -344,8 +344,12 @@ Each `src/` file runs by itself with `python -m src.<name>`.
 
 ## Team
 
-| Member | Built |
-|---|---|
-| Ankur Kumar Singh | Data loader, embeddings, hybrid search, reranker, evidence gate, recommender, pipeline, evaluation and report |
-| Nitin Kumar | LLM helper, masking, classifier, SQLite storage and MTTR report, vector-cache fingerprint, privacy tests |
-| **TODO** | Streamlit screen, worked examples |
+**Team 01 · Zero Hallucination** · Track: AI Engineer
+
+| # | Member | Roll no. | Built |
+|---|---|---|---|
+| 1 | Ankur Kumar Singh | B230820CE | Data loader, embeddings, hybrid search, reranker, evidence gate, recommender, pipeline, evaluation and report |
+| 2 | Shubham Kumar | B231248ME | **TODO** |
+| 3 | Nitin Kumar | B231143CE | LLM helper, masking, classifier, SQLite storage and MTTR report, vector-cache fingerprint, privacy tests, README |
+| 4 | Harsh Raj | B230336CE | **TODO** |
+| 5 | Deepak Yadav | B230655CE | **TODO** |
