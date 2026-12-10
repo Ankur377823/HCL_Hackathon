@@ -16,6 +16,7 @@ from src.data import indexable, load_tickets
 from src.embeddings import embed, embed_tickets
 
 RRF_K = 60          # constant used by reciprocal rank fusion
+VECTOR_WEIGHT = 2   # embeddings count twice as much as keywords (see scripts/eval_retrieval.py)
 DEFAULT_TOP_K = 20  # how many similar tickets to return
 
 # Filters that must match one of the chosen values exactly.
@@ -110,7 +111,7 @@ def search(text: str, filters: dict | None = None, k: int = DEFAULT_TOP_K,
     vector_rank = ranks(rows, vector_scores)
 
     def fused_score(row: int) -> float:
-        return 1 / (RRF_K + bm25_rank[row]) + 1 / (RRF_K + vector_rank[row])
+        return 1 / (RRF_K + bm25_rank[row]) + VECTOR_WEIGHT / (RRF_K + vector_rank[row])
 
     if method == "bm25":
         ordered = sorted(rows, key=lambda row: bm25_rank[row])
