@@ -4,17 +4,24 @@ Lists and dicts are stored as JSON text. Uses only the built-in sqlite3 module.
 Run from the project root to try it:  python -m src.store
 """
 import json
+import logging
 import re
 import sqlite3
+from collections import defaultdict
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
+
+from src.data import load_tickets
 
 DB_FILE = Path(__file__).resolve().parent.parent / "data" / "assistant.db"
 VERDICTS = ["useful", "incorrect", "unresolved"]
 OUTCOMES = ["answered", "multiple_paths", "needs_clarification", "needs_human_review"]
 TICKET_ID_PATTERN = re.compile(r"^INC\d+$")
 HANDLED_BY_ASSISTANT = "assistant"
+PRIORITIES = ["P1", "P2", "P3", "P4"]
+
+logger = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS analyses (
@@ -185,6 +192,71 @@ def get_analysis(analysis_id: int) -> dict:
     }
 
 
+def hours_between(start: str, end: str) -> float | None:
+    """Takes two timestamps as text, e.g. '2026-09-25 17:08' or '2026-12-10T10:00:00'.
+    Returns the hours from start to end, or None if either is missing, unreadable or end is before start."""
+    try:
+        hours = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / 3600
+    except (TypeError, ValueError):
+        return None
+    return hours if hours >= 0 else None
+
+
+def summarize(hours_by_priority: dict) -> dict:
+    """Takes {priority: [hours, ...]}.
+    Returns the overall mean, the mean per priority (None when empty) and how many were counted, rounded to 2 places."""
+    every = [hours for values in hours_by_priority.values() for hours in values]
+
+    def mean(values: list) -> float | None:
+        return round(sum(values) / len(values), 2) if values else None
+
+    return {
+        "overall": mean(every),
+        "by_priority": {priority: mean(hours_by_priority.get(priority, [])) for priority in PRIORITIES},
+        "count": len(every),
+    }
+
+
+def manual_baseline() -> dict:
+    """Takes nothing; reads every resolved ticket in the CSV.
+    Returns the mean hours from created_at to resolved_at, overall and per priority."""
+    hours_by_priority = defaultdict(list)
+    for ticket in load_tickets():
+        hours = hours_between(ticket["created_at"], ticket["resolved_at"]) if ticket["status"] == "Resolved" else None
+        if hours is not None:
+            hours_by_priority[ticket["priority"]].append(hours)
+    return summarize(hours_by_priority)
+
+
+def assisted_times() -> dict:
+    """Takes nothing; reads every analysis that has a decision (decided_at) in ticket_timing.
+    Returns the mean hours from created_at to decided_at, overall and per predicted priority."""
+    init_db()
+    with closing(connect()) as connection:
+        rows = connection.execute(
+            "SELECT t.created_at, t.decided_at, a.classification_json FROM ticket_timing t"
+            " JOIN analyses a ON a.id = t.analysis_id WHERE t.decided_at IS NOT NULL"
+        ).fetchall()
+    hours_by_priority = defaultdict(list)
+    for row in rows:
+        hours = hours_between(row["created_at"], row["decided_at"])
+        if hours is None:
+            logger.warning("Skipping a timing row with unreadable times: %s -> %s", row["created_at"], row["decided_at"])
+            continue
+        hours_by_priority[json.loads(row["classification_json"]).get("priority")].append(hours)
+    return summarize(hours_by_priority)
+
+
+def mttr_report() -> dict:
+    """Takes nothing.
+    Returns manual MTTR (CSV: created -> resolved) and assisted time (created -> agent's decision), in hours."""
+    manual, assisted = manual_baseline(), assisted_times()
+    saved = None
+    if manual["overall"] and assisted["overall"] is not None:
+        saved = round(100 * (manual["overall"] - assisted["overall"]) / manual["overall"], 1)
+    return {"unit": "hours", "manual": manual, "assisted": assisted, "time_saved_percent": saved}
+
+
 SAMPLE_RESULT = {
     "ticket": {"title": "VPN drops in hotel", "description": "SAP disconnects every few minutes", "filters": {}},
     "classification": {"category": "Network", "subcategory": "VPN", "priority": "P2", "assignment_group": "Network Ops",
@@ -213,3 +285,4 @@ if __name__ == "__main__":
     print("Saved analysis", new_id)
     print("Read back the same data:", all(record[key] == SAMPLE_RESULT[key] for key in SAMPLE_RESULT))
     print(json.dumps({key: record[key] for key in ["evidence", "feedback", "timing"]}, indent=2))
+    print("MTTR report:", json.dumps(mttr_report(), indent=2))

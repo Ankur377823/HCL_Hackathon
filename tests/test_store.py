@@ -85,6 +85,53 @@ def test_bad_result_is_refused_and_nothing_is_written():
         assert connection.execute("SELECT COUNT(*) FROM analyses").fetchone()[0] == 0
 
 
+def set_decided_at(analysis_id: int, decided_at: str) -> None:
+    """Takes an analysis id and a decision time; writes it straight into ticket_timing for the test."""
+    with sqlite3.connect(store.DB_FILE) as connection:
+        connection.execute("UPDATE ticket_timing SET decided_at = ? WHERE analysis_id = ?", (decided_at, analysis_id))
+
+
+def test_hours_between():
+    assert store.hours_between("2026-09-25 17:08", "2026-09-27 13:16") == pytest.approx(44.1333, abs=0.001)
+    assert store.hours_between("2026-12-10T10:00:00", "2026-12-10T10:30:00") == 0.5
+    assert store.hours_between("2026-12-10 10:00", "") is None
+    assert store.hours_between("2026-12-10 10:00", "not a date") is None
+    assert store.hours_between("2026-12-10 10:00", "2026-12-09 10:00") is None
+
+
+def test_manual_baseline_matches_the_csv():
+    manual = store.mttr_report()["manual"]
+    assert manual["count"] == 850
+    assert manual["overall"] == pytest.approx(37.8, abs=0.01)
+    assert manual["by_priority"]["P1"] < manual["by_priority"]["P2"] < manual["by_priority"]["P3"] < manual["by_priority"]["P4"]
+
+
+def test_assisted_is_empty_until_an_agent_decides():
+    store.save_analysis(SAMPLE_RESULT)
+    report = store.mttr_report()
+    assert report["assisted"]["count"] == 0 and report["assisted"]["overall"] is None
+    assert report["time_saved_percent"] is None and report["unit"] == "hours"
+
+
+def test_assisted_uses_created_to_decided_per_priority():
+    first = store.save_analysis(SAMPLE_RESULT)  # priority P2, created 10:00
+    second = store.save_analysis(SAMPLE_RESULT)
+    set_decided_at(first, "2026-12-10T11:00:00")   # 1 hour
+    set_decided_at(second, "2026-12-10T13:00:00")  # 3 hours
+    report = store.mttr_report()
+    assert report["assisted"] == {
+        "overall": 2.0, "by_priority": {"P1": None, "P2": 2.0, "P3": None, "P4": None}, "count": 2,
+    }
+    assert report["time_saved_percent"] == pytest.approx(100 * (report["manual"]["overall"] - 2.0) / report["manual"]["overall"], abs=0.1)
+
+
+def test_unreadable_timing_rows_are_skipped():
+    good, bad = store.save_analysis(SAMPLE_RESULT), store.save_analysis(SAMPLE_RESULT)
+    set_decided_at(good, "2026-12-10T12:00:00")
+    set_decided_at(bad, "garbage")
+    assert store.mttr_report()["assisted"]["count"] == 1
+
+
 def test_minimal_result_without_optional_parts():
     analysis_id = store.save_analysis({"ticket": {"title": "t"}, "classification": {}, "outcome": "needs_human_review"})
     record = store.get_analysis(analysis_id)
