@@ -23,5 +23,5 @@ data/*.db
 
 # Personal notes and plans: kept on the laptop, not in the repo
 docs/*.pdf
-docs/project_explained.md
+docs/idea.md
 docs/teammate_*_plan.md
