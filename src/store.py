@@ -21,6 +21,11 @@ TICKET_ID_PATTERN = re.compile(r"^INC\d+$")
 HANDLED_BY_ASSISTANT = "assistant"
 PRIORITIES = ["P1", "P2", "P3", "P4"]
 
+# Shown with the MTTR report, so nobody reads the saving as a like-for-like result.
+MTTR_NOTE = ("Manual = hours from ticket created to resolved, from the historical data. "
+             "Assisted = hours from ticket created to the analyst's decision on the recommendation. "
+             "These end at different points, so the saving is an estimate, not a measured resolution time.")
+
 logger = logging.getLogger(__name__)
 
 SCHEMA = """
@@ -264,7 +269,8 @@ def mttr_report() -> dict:
     saved = None
     if manual["overall"] and assisted["overall"] is not None:
         saved = round(100 * (manual["overall"] - assisted["overall"]) / manual["overall"], 1)
-    return {"unit": "hours", "manual": manual, "assisted": assisted, "time_saved_percent": saved}
+    return {"unit": "hours", "manual": manual, "assisted": assisted, "time_saved_percent": saved,
+            "note": MTTR_NOTE}
 
 
 SAMPLE_RESULT = {

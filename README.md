@@ -24,10 +24,12 @@ Project repository for the HCL Hackathon.
    .venv\Scripts\activate.bat
    ```
 
-2. Install dependencies (once `requirements.txt` is added):
+2. Install dependencies:
    ```powershell
    pip install -r requirements.txt
    ```
+
+3. Copy `.env.example` to `.env` and put your OpenAI API key in it.
 
 ## Usage
 
@@ -37,9 +39,35 @@ Project repository for the HCL Hackathon.
 
 ```text
 HCL_hackthon/
-├── .venv/          # Python 3.11 virtual environment
-└── README.md       # Project documentation
+├── data/
+│   └── tickets_all.csv       # 1,000 historical tickets (synthetic)
+├── src/
+│   ├── data.py               # load tickets, drop restricted ones, allowed labels
+│   ├── embeddings.py         # OpenAI embeddings, with a local cache
+│   ├── search.py             # hybrid search: BM25 + embeddings, filters
+│   ├── llm.py                # ask_json: one LLM call that returns a dict
+│   ├── masking.py            # hide emails, phone numbers, employee IDs
+│   ├── classifier.py         # category, subcategory, priority, assignment group
+│   ├── reranker.py           # LLM scores the similar tickets, names root causes
+│   ├── gate.py               # evidence gate: answer, several paths, or hand off
+│   ├── recommender.py        # cited resolution steps
+│   ├── pipeline.py           # analyze(ticket): runs every step in order
+│   ├── store.py              # SQLite audit record, feedback, MTTR report
+│   └── api/main.py           # FastAPI health endpoint
+├── ui/
+│   └── app.py                # Streamlit screen
+├── scripts/
+│   └── eval_retrieval.py     # Recall@5 and MRR for the search
+├── tests/                    # pytest tests
+├── .env.example              # copy to .env and add your OpenAI key
+├── requirements.txt
+└── README.md
 ```
+
+Each file in `src/` can be run by itself to see it work, for example
+`python -m src.search`.
+
+Still being built: `recommender.py`, `pipeline.py` and `ui/app.py`.
 
 ## Team
 

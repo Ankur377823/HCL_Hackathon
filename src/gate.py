@@ -12,7 +12,10 @@ Run from the project root to try it:  python -m src.gate
 """
 import re
 
-SCORE_THRESHOLD = 6      # a match needs this rerank score (0 to 10) to count as strong
+# A match needs this rerank score (0 to 10) to count as strong.
+# Chosen from a 30-ticket check: look-alike tickets scored 6 or less,
+# and most true duplicates scored 8 or more, so 7 sits in the gap.
+SCORE_THRESHOLD = 7
 MIN_SPECIFIC_WORDS = 2   # a ticket with fewer specific words than this is too vague
 
 # Words that say nothing about what the problem actually is.
