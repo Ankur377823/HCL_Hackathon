@@ -13,3 +13,6 @@ build/
 
 # Environment variables
 .env
+
+# Cached ticket vectors (rebuilt automatically)
+data/ticket_vectors.npy
