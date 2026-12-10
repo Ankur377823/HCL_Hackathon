@@ -16,6 +16,7 @@ build/
 
 # Cached ticket vectors (rebuilt automatically)
 data/ticket_vectors.npy
+data/ticket_vectors.sha256
 
 # Local SQLite database (audit records, feedback)
 data/*.db
