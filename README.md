@@ -111,7 +111,7 @@ flowchart TD
 | NumPy | Cosine similarity over 900 vectors is a single matrix product, so no vector database is needed. |
 | SQLite (`sqlite3`) | Zero setup, one file, transactions; enough for an audit log and feedback. |
 | FastAPI + Uvicorn | HTTP API: analyze, feedback, audit record, MTTR. |
-| Streamlit + pandas | Analyst screen in pure Python: form, result view, feedback, MTTR page; tested with Streamlit's `AppTest`. |
+| Streamlit | Analyst screen in pure Python: form, result view, feedback, MTTR page; tested with Streamlit's `AppTest`. |
 | pytest | Tests fake the LLM and embeddings, so they run offline with no key. |
 
 ---
@@ -159,7 +159,7 @@ OPENAI_API_KEY=
 
 | Command | What you see |
 |---|---|
-| `python -m pytest -q` | 62 tests pass; LLM, embeddings and the screen run offline |
+| `python -m pytest -q` | 106 tests pass; LLM, embeddings and the screen run offline |
 | `python -m src.gate` | The four gate outcomes on five hand-made cases |
 | `python -m src.masking` | A ticket before and after masking |
 | `python -m src.classifier` | Labels for a VPN ticket. With no key it falls back to the neighbours' vote and logs a warning |
@@ -204,18 +204,18 @@ Run `uvicorn src.api.main:app --reload` and open http://127.0.0.1:8000/docs to t
 | Retrieval | all 900 searchable | no | `python -m scripts.eval_retrieval` |
 | Full assistant | 90: 60 known, 20 with no evidence in the index, 10 vague | yes | `python -m scripts.eval_full` |
 
-**Results** (from the evaluation report; they need an API key to reproduce and were not re-run for this README)
+**Results** (from the evaluation report; they need an API key to reproduce)
 
 | Question | Result |
 |---|---|
 | Is a true duplicate in the top 5 search results? | 96.2% of 900 tickets (Recall@20 99.7%, MRR 0.871) |
 | Is the top result a true duplicate after reranking? | 58 / 60 (97%), up from 80% with search alone |
-| Are the labels right? | Category 98% · subcategory 95% · assignment group 92% · priority 82% |
-| When it recommends a fix, does it cite a true duplicate? | 56 / 57 (98%) |
+| Are the labels right? | Category 98% · subcategory 95% · assignment group 93% · priority 82% |
+| When it recommends a fix, does it cite a true duplicate? | 58 / 58 |
 | Does every recommendation carry verified evidence? | Yes. Quotes that are not word for word in the cited ticket are dropped |
 | Does it ask when the ticket is vague? | 10 / 10 |
-| Does it hand off when the index holds no evidence? | **11 / 20**, the main weakness (see limitations) |
-| Speed | about 11 s per ticket on average, 23 s at the slowest |
+| Does it hand off when the index holds no evidence? | **12 / 20**, the main weakness (see limitations) |
+| Speed | about 10 s per ticket on average, 15 s at the slowest |
 
 **Retrieval by method** (900 tickets)
 
@@ -303,7 +303,7 @@ Four real runs, one for each outcome, with input, labels, similar tickets, recom
 - Every recommendation is reviewed by a human analyst before anything is done.
 
 **Limitations**
-- **Look-alikes:** when the index holds no true duplicate, a past ticket with the same application and a similar symptom can still pass the gate. 9 of 20 such tickets got a recommendation with the wrong root cause. The analyst sees the cited quote and can mark it incorrect.
+- **Look-alikes:** when the index holds no true duplicate, a past ticket with the same application and a similar symptom can still pass the gate. 8 of 20 such tickets got a recommendation with the wrong root cause. The analyst sees the cited quote and can mark it incorrect.
 - **Tuned and scored on the same data:** the fusion weight and the gate threshold (7) were chosen on the tickets they are evaluated on. The full test uses 90 tickets, so results can move a few points on another sample.
 - **Synthetic data:** duplicates within a group are closer than real tickets would be, so real accuracy will be lower.
 - **MTTR is an estimate:** manual time ends at *resolution*, assisted time ends at the *analyst's decision*. The report says so in its `note` field.
@@ -352,7 +352,7 @@ HCL_Hackathon/
 │   ├── components/            # form, result view, feedback, MTTR metrics
 │   ├── pages/2_MTTR_Report.py # MTTR page
 │   └── samples/               # sample answers for demo mode
-├── tests/                     # 62 offline tests (LLM and embeddings faked)
+├── tests/                     # 106 offline tests (LLM and embeddings faked)
 ├── .env.example               # OPENAI_API_KEY=
 └── requirements.txt
 ```

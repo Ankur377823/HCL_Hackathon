@@ -7,12 +7,12 @@ IT Ticket Analysis and Resolution Assistant. All data is synthetic.
 | Question | Result |
 | --- | --- |
 | Does search find the real duplicates? | A true duplicate is in the top 5 for 96.2% of tickets |
-| Are the labels right? | Category 98%, subcategory 95%, assignment group 92%, priority 82% |
-| When it recommends a fix, is the fix right? | 56 of 57 recommendations cite a true duplicate (98%) |
+| Are the labels right? | Category 98%, subcategory 95%, assignment group 93%, priority 82% |
+| When it recommends a fix, is the fix right? | 58 of 58 recommendations cite a true duplicate |
 | Does every recommendation carry evidence? | Yes. A quote that is not word for word in the cited ticket is dropped |
 | Does it ask when the ticket is vague? | 10 of 10 |
-| Does it hand off when there is no evidence? | 11 of 20. This is the main weakness, explained below |
-| How fast is it? | 11 seconds per ticket on average |
+| Does it hand off when there is no evidence? | 12 of 20. This is the main weakness, explained below |
+| How fast is it? | 10 seconds per ticket on average |
 
 ## How it was measured
 
@@ -63,7 +63,7 @@ duplicate for 58 of 60 tickets (97%), up from 80% with search alone.
 | --- | --- | --- |
 | Category | 59 / 60 | 98% |
 | Subcategory | 57 / 60 | 95% |
-| Assignment group | 55 / 60 | 92% |
+| Assignment group | 56 / 60 | 93% |
 | Priority | 49 / 60 | 82% |
 
 Priority is the weakest. It depends on business impact, which the ticket text often
@@ -76,12 +76,17 @@ Outcomes for the 60 known tickets:
 
 | Outcome | Tickets |
 | --- | --- |
-| answered | 52 |
-| multiple_paths | 5 |
-| needs_human_review | 3 |
+| answered | 58 |
+| multiple_paths | 0 |
+| needs_human_review | 2 |
 
-- 57 of 60 tickets got a recommendation.
-- 56 of those 57 (98%) cite at least one true duplicate, so the suggested fix is the
+No known ticket ended as `multiple_paths` in this run: when the reranker's cause labels
+differed only in wording, the recommender wrote one path and the pipeline reports
+`answered`. Results move by a ticket or two between runs because the model's replies
+are not perfectly repeatable.
+
+- 58 of 60 tickets got a recommendation.
+- All 58 cite at least one true duplicate, so the suggested fix is the
   one that resolved the same issue before.
 - Every piece of evidence shown passed a code check: the cited ticket was a strong
   match, and the quote appears word for word in its root cause or resolution.
@@ -91,9 +96,9 @@ Outcomes for the 60 known tickets:
 | Case | Expected | Result |
 | --- | --- | --- |
 | 10 vague tickets | needs_clarification | 10 / 10 |
-| 20 no-evidence tickets | needs_human_review | 11 / 20 |
+| 20 no-evidence tickets | needs_human_review | 12 / 20 |
 
-**The weakness.** For 9 of the 20 no-evidence tickets the assistant still recommended
+**The weakness.** For 8 of the 20 no-evidence tickets the assistant still recommended
 a fix. In each case a past ticket about the same application with a similar symptom
 scored high enough to pass the gate, but its root cause was different. Example:
 "Locked out of Payroll" (true cause: wrong password entered three times) was answered
