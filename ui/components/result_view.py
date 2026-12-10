@@ -199,7 +199,9 @@ def show_recommendation(result):
     # Display overall recommendation confidence.
     confidence = recommendation.get("confidence")
 
-    if confidence:
+    if isinstance(confidence, (int, float)):
+        st.caption(f"Recommendation confidence: {confidence:.0%} (average rerank score of the cited tickets)")
+    elif confidence:
         st.caption(f"Recommendation confidence: {confidence}")
 
     # Show up to three paths.
