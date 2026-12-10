@@ -82,13 +82,15 @@ def ranks(rows: list[int], scores: np.ndarray) -> dict:
 
 
 def search(text: str, filters: dict | None = None, k: int = DEFAULT_TOP_K,
-           exclude_id: str | None = None, method: str = "hybrid") -> list[dict]:
+           exclude_id: str | None = None, method: str = "hybrid",
+           query_vector: np.ndarray | None = None) -> list[dict]:
     """Take the new ticket's text, optional filters and how many results to return.
     Returns the k most similar tickets, each with bm25_rank, vector_rank and fused_score.
 
     filters example: {"environment": ["Production"], "date_from": "2026-06-01"}
     exclude_id leaves one ticket out (used in evaluation).
     method is "hybrid", "bm25" or "vector" (used to compare the three).
+    query_vector skips the embedding call when the vector is already known (evaluation).
     """
     index = get_index()
     tickets = index["tickets"]
@@ -100,7 +102,8 @@ def search(text: str, filters: dict | None = None, k: int = DEFAULT_TOP_K,
         return []
 
     bm25_scores = index["bm25"].get_scores(tokenize(text))
-    query_vector = embed([text])[0]
+    if query_vector is None:
+        query_vector = embed([text])[0]
     vector_scores = index["vectors"] @ query_vector
 
     bm25_rank = ranks(rows, bm25_scores)
